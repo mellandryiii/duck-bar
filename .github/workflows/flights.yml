@@ -1,0 +1,47 @@
+name: Flight radar and temperatures
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [main.js, decoder.js, between.js, .github/workflows/flights.yml]
+  schedule:
+    # UTC. Covers the dawn and dusk flights in Louisiana, November to February.
+    - cron: '12 * * 1,2,11,12 *'
+    - cron: '27,42,57 11-14 * 1,2,11,12 *'
+    - cron: '27,42,57 0-1,23 * 1,2,11,12 *'
+permissions:
+  contents: write
+concurrency: flights
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Keep the pictures already made
+        run: |
+          mkdir -p out
+          if git fetch --depth 1 origin radar; then git archive FETCH_HEAD | tar -x -C out; fi
+      - name: Make the pictures, and stay on through a flight
+        run: |
+          last=none
+          bad=0
+          while true; do
+            if node main.js out; then bad=0; else bad=$((bad+1)); echo 75 > again; fi
+            if [ $bad -ge 5 ]; then exit 1; fi
+            now=$(sha256sum out/index.json | cut -c1-64)
+            if [ $bad = 0 ] && [ "$now" != "$last" ]; then
+              rm -rf out/.git
+              git -C out init -q -b radar
+              git -C out config user.name "duck flight radar"
+              git -C out config user.email "actions@users.noreply.github.com"
+              git -C out add -A
+              git -C out commit -qm "Flights"
+              if git -C out push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar; then last=$now; fi
+            fi
+            if [ ! -s again ]; then break; fi
+            sleep "$(cat again)"
+          done
