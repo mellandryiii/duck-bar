@@ -40,6 +40,30 @@ function reading(k,fr,done){const f=fr.filter(x=>x.v);if(!f.length)return null;c
 // TV apps before 1.9 only show the words after "Most birds over", so the last scans of a finished flight carry the reading there. Newer ones use w and r.
 function words(k,fr,r){for(const f of fr)f.a=f.w;if(!r||!r.done||!r.ok)return;const g=r.peak['Grand Cote'],n=g<10?g.toFixed(1):String(Math.round(g));
  for(const f of fr.slice(-2)){const at=f.w||'no one area',far=at.replace(' Lake','')+'. Grand Cote ';f.a=k=='m'?(at=='Grand Cote'?'Grand Cote, beat ':far+'beat ')+r.rank['Grand Cote']+' of 100'+(at=='Grand Cote'?' dawns':''):(at=='Grand Cote'?'Grand Cote, read ':far+'read ')+n}}
+// The outlook: how busy the next dawn should be, area by area, and how each call turned out (outlook.js). Its record is log.json, kept with the pictures.
+const O=require('./outlook.js');
+const xs=r=>O.NAMES.map(n=>r.area[n]);
+async function read(key){const buf=await(await get(B+key,{headers:{Range:'bytes=0-3200000'}})).arrayBuffer();let r;done=x=>r=x;self.onmessage({data:{id:key,buf}});if(r.err)throw Error(r.err);return r}
+async function list(a,b){const keys=[];for(const u of new Set([a,b].map(x=>new Date(x).toISOString().slice(0,10).replace(/-/g,'/')))){const x=await(await get(`${B}?list-type=2&prefix=${u}/KPOE/&max-keys=1000`)).text();for(const m of x.matchAll(/<Key>([^<]*?(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_V0\d)<\/Key>/g)){const q=Date.UTC(m[2],m[3]-1,m[4],m[5],m[6],m[7]);if(q>=a&&q<=b)keys.push([q,m[1]])}}return keys.sort((x,y)=>x[0]-y[0])}
+async function grab(a,b,have=[]){const o=[];for(const [q,key] of await list(a,b)){const t=Math.round(q/1000),h=have.find(f=>f.t==t&&f.x);if(h){o.push({t,x:h.x,z:h.z,q:h.q});continue}try{const r=await read(key);o.push({t,x:xs(r),z:r.haze,q:r.rain})}catch(e){console.log('skip',key,String(e))}}return o}
+// wind at 6 AM, about 300 ft up, for the last few days and the next two
+async function winds(){try{const h=(await(await get('https://api.open-meteo.com/v1/forecast?latitude=31.1&longitude=-92.05&hourly=wind_speed_100m&past_days=3&forecast_days=3&timezone=Etc%2FGMT%2B6&wind_speed_unit=mph')).json()).hourly,o={};h.time.forEach((t,i)=>{if(t.endsWith('T06:00')&&h.wind_speed_100m[i]!=null)o[t.slice(0,10)]=h.wind_speed_100m[i]});return o}catch(e){console.log('wind',String(e));return {}}}
+async function outlook(idx,late){const td=day(NOW);if(!/-(12|01)-/.test(td))return null;let L={rows:{},calls:{}};const F=OUT+'/log.json';if(fs.existsSync(F))L=JSON.parse(fs.readFileSync(F));
+ const rows={...O.H.days};for(const [d,r] of Object.entries(L.rows))rows[d]={...rows[d],...r};let W;const wind=async d=>{W=W||await winds();return W[d]};
+ const put=(d,o)=>{L.rows[d]={...L.rows[d],...o};rows[d]={...rows[d],...o}},T0=Object.keys(O.H.days).sort().pop();
+ const evening=(d,sc)=>{const s=sc.filter(f=>f.t*1000>=sun(d,false)+16*M&&f.t*1000<=sun(d,false)+80*M),[e,eq]=O.sum(s,4);put(d,{e,eq})};
+ const morning=async(d,sc)=>{const s=sun(d,true),w=(a,b)=>sc.filter(f=>f.t*1000>=s+a*M&&f.t*1000<=s+b*M),[x,dq]=O.sum(w(-62,-17),3),[l,lq]=O.sum(w(-30,0),3),v=await wind(d);put(d,{d:x,dq,l,lq,...(v==null?{}:{w:v})})};
+ // days a run was missed, two at a time
+ let n=0;for(let d=T0;d<=td&&n<2;d=plus(d,1)){if(!('eq' in (rows[d]||{}))&&NOW>sun(d,false)+95*M&&idx.e?.day!=d){n++;evening(d,await grab(sun(d,false)+16*M,sun(d,false)+80*M))}
+  if(!('lq' in (rows[d]||{}))&&!('dq' in (rows[d]||{}))&&NOW>sun(d,true)+13*M&&idx.m?.day!=d){n++;await morning(d,await grab(sun(d,true)-62*M,sun(d,true)))}}
+ const e=idx.e,m=idx.m;
+ if(e&&e.day>=T0&&!('eq' in (rows[e.day]||{}))&&NOW>sun(e.day,false)+93*M)evening(e.day,e.frames);
+ if(m&&m.day>T0&&!('lq' in (rows[m.day]||{}))&&NOW>sun(m.day,true)+13*M)await morning(m.day,[...m.frames,...late]);
+ // the call for the next dawn, made once and never changed. One made after that dawn's flight began is marked late and not scored
+ const eves=Object.keys(rows).filter(d=>'eq' in rows[d]).sort(),eve=eves[eves.length-1],nx=plus(eve,1);
+ if(rows[eve].eq>0&&!L.calls[nx]&&nx<=O.LAST){const c=O.call(rows,nx,await wind(nx),NOW,NOW>sun(nx,true)-62*M);if(c)L.calls[nx]=c}
+ for(const [d,c] of Object.entries(L.calls))O.grade(rows,c,d);
+ fs.writeFileSync(F,JSON.stringify(L));return O.show(rows,L.calls,eve)}
 const get=async(u,o)=>{for(let i=0;;i++)try{const r=await fetch(u,o);if(!r.ok)throw Error(r.status+' '+u);return r}catch(e){if(i>2)throw e;await new Promise(r=>setTimeout(r,3000))}};
 // Estimated pictures between real scans, half size, three to a gap. The TV plays them so the flight moves smoothly.
 const BT=require('./between.js'),BW=254,BH=278,STEPS=3;
@@ -55,14 +79,19 @@ function fill(k,fr){for(let i=0;i<fr.length;i++){const a=fr[i],b=fr[i+1];if(!b||
  for(const k of ['e','m']){const am=k=='m';let d=day(NOW),s=sun(d,am),a=s+(am?-62:16)*M;if(NOW<a+8*M){d=plus(d,-1);s=sun(d,am);a=s+(am?-62:16)*M}const b=s+(am?-17:80)*M;
   const had=old[k]?.day==d?old[k].frames:[],keys=[],fr=[];
   for(const u of new Set([a,b].map(x=>new Date(x).toISOString().slice(0,10).replace(/-/g,'/')))){const x=await(await get(`${B}?list-type=2&prefix=${u}/KPOE/&max-keys=1000`)).text();for(const m of x.matchAll(/<Key>([^<]*?(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)_V0\d)<\/Key>/g)){const q=Date.UTC(m[2],m[3]-1,m[4],m[5],m[6],m[7]);if(q>=a&&q<=b)keys.push([q,m[1]])}}
-  for(const [q,key] of keys.sort((x,y)=>x[0]-y[0])){const t=Math.round(q/1000),h=had.find(f=>f.t==t&&fs.existsSync(`${OUT}/${f.f}`));if(h&&h.v){fr.push(h);continue}
-   try{const buf=await(await get(B+key,{headers:{Range:'bytes=0-3200000'}})).arrayBuffer();let r;done=x=>r=x;self.onmessage({data:{id:key,buf}});if(r.err)throw Error(r.err);const n=`${k}${t}.png`;fs.writeFileSync(`${OUT}/${n}`,png(r.grid));const top=Object.entries(r.area).filter(x=>x[0]!='Duck Lake').sort((x,y)=>y[1]-x[1])[0];fr.push({t,f:n,w:top[1]<1.2?'':top[0],n:top[1],v:AREA.map(a=>r.area[a]),z:r.haze,q:r.rain})}catch(e){console.log('skip',key,String(e))}}
+  for(const [q,key] of keys.sort((x,y)=>x[0]-y[0])){const t=Math.round(q/1000),h=had.find(f=>f.t==t&&fs.existsSync(`${OUT}/${f.f}`));if(h&&h.v&&h.x){fr.push(h);continue}
+   try{const buf=await(await get(B+key,{headers:{Range:'bytes=0-3200000'}})).arrayBuffer();let r;done=x=>r=x;self.onmessage({data:{id:key,buf}});if(r.err)throw Error(r.err);const n=`${k}${t}.png`;fs.writeFileSync(`${OUT}/${n}`,png(r.grid));const top=AREA.map(a=>[a,+r.area[a].toFixed(2)]).filter(x=>x[0]!='Duck Lake').sort((x,y)=>y[1]-x[1])[0];fr.push({t,f:n,w:top[1]<1.2?'':top[0],n:top[1],v:AREA.map(a=>+r.area[a].toFixed(2)),x:xs(r),z:r.haze,q:r.rain})}catch(e){console.log('skip',key,String(e))}}
   fill(k,fr);const r=reading(k,fr,NOW>b+13*M);words(k,fr,r);
   idx[k]=fr.length?{day:d,sun:Math.round(s/1000),r,frames:fr}:old[k]}
+ // the last scans before sunrise count for the shooting-light reading, but get no picture
+ let late=[];const m=idx.m;if(m&&NOW>m.sun*1000-9*M)late=(await grab(m.sun*1000-17*M+1,m.sun*1000,old.m?.day==m.day?old.m.late||[]:[]));if(m)m.late=late;
+ try{const o=await outlook(idx,late);if(o){idx.o=o;const c=o.a.find(x=>x.open&&x.p!=null);
+  // TV apps before 1.9 get the call in the words after "Most birds over"
+  if(c&&!o.graded&&idx.e&&idx.e.day==o.eve&&idx.e.r?.done&&idx.e.r.ok)for(const f of idx.e.frames.slice(-2))f.a=(f.w||'no one area').replace(' Lake','')+'. Dawn: '+c.n.replace(' de Terre','')+' '+c.p+'%'}}catch(e){console.log('outlook',e.stack);if(old.o)idx.o=old.o}
  idx.t=await temps(old.t);
- fs.writeFileSync(OUT+'/index.json',JSON.stringify(idx));const keep=new Set(['index.json',...Object.values(idx).flatMap(o=>o?(o.f?[o.f]:o.frames.flatMap(f=>[f.f,...(f.b||[])])):[])]);
+ fs.writeFileSync(OUT+'/index.json',JSON.stringify(idx));const keep=new Set(['index.json',...Object.values(idx).flatMap(o=>o?(o.f?[o.f]:(o.frames||[]).flatMap(f=>[f.f,...(f.b||[])])):[])]);
  for(const f of fs.readdirSync(OUT))if(/\.png$/.test(f)&&!keep.has(f))fs.unlinkSync(`${OUT}/${f}`);console.log(JSON.stringify(idx));
  // GitHub starts timed runs late or skips them, so a run that begins near a flight stays on until the flight is over.
  // Seconds until the next look go in a file; none means finished.
- let again=0;for(const am of [true,false]){const s=sun(day(NOW),am),a=s+(am?-62:16)*M,b=s+(am?-17:80)*M;if(NOW>=a&&NOW<b+16*M)again=75;else if(NOW<a&&NOW>a-100*M)again=Math.max(75,Math.min(900,Math.round((a-NOW)/1000)))}
+ let again=0;for(const am of [true,false]){const s=sun(day(NOW),am),a=s+(am?-62:16)*M,b=s+(am?0:80)*M;if(NOW>=a&&NOW<b+16*M)again=75;else if(NOW<a&&NOW>a-100*M)again=Math.max(75,Math.min(900,Math.round((a-NOW)/1000)))}
  if(again)fs.writeFileSync('again',String(again));else fs.rmSync('again',{force:true})})();

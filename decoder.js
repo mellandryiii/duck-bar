@@ -3793,7 +3793,7 @@
   var SITE = [31.1553, -92.9758];
   var NA = 720;
   var NG = 600;
-  var AREAS = [{ "name": "Grand Cote", "lat": 31.107, "lon": -92.147 }, { "name": "Spring Bayou", "lat": 31.1, "lon": -91.985 }, { "name": "Catahoula Lake", "lat": 31.5, "lon": -92.11 }, { "name": "Duck Lake", "lat": 31.55, "lon": -92.04 }, { "name": "Dewey Wills", "lat": 31.41, "lon": -92.05 }];
+  var AREAS = [{ "name": "Grand Cote", "lat": 31.107, "lon": -92.147 }, { "name": "Spring Bayou", "lat": 31.1, "lon": -91.985 }, { "name": "Catahoula Lake", "lat": 31.5, "lon": -92.11 }, { "name": "Duck Lake", "lat": 31.55, "lon": -92.04 }, { "name": "Dewey Wills", "lat": 31.41, "lon": -92.05 }, { "name": "Lake Ophelia", "lat": 31.205, "lon": -91.86 }, { "name": "Pomme de Terre", "lat": 31.055, "lon": -91.868 }, { "name": "Grassy Lake", "lat": 31.15, "lon": -91.735 }, { "name": "Bunkie", "lat": 30.95, "lon": -92.18 }, { "name": "GC SW", "lat": 31.06, "lon": -92.215 }, { "name": "Larto", "lat": 31.33, "lon": -92 }];
   var BOX = [-92.5, 30.86, -91.62, 31.68];
   var GW = 509;
   var GH = 556;
@@ -3874,7 +3874,7 @@
         s += e[i] * r;
         W += r;
       }
-      area[n] = +(s / W).toFixed(2);
+      area[n] = +(s / W).toFixed(3);
     }
     const G = new Uint8Array(GW * GH);
     for (let i = 0; i < G.length; i++) {

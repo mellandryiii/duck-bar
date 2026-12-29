@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [main.js, decoder.js, between.js, .github/workflows/flights.yml]
+    paths: [main.js, decoder.js, between.js, outlook.js, flights.json, .github/workflows/flights.yml]
   schedule:
     # UTC. Covers the dawn and dusk flights in Louisiana, November to February.
     - cron: '12 * * 1,2,11,12 *'
