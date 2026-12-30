@@ -69,15 +69,15 @@ async function outlook(idx){const td=day(NOW);if(!/-(12|01)-/.test(td))return nu
  for(const [d,c] of Object.entries(L.calls))O.grade(rows,c,d);
  fs.writeFileSync(F,JSON.stringify(L));return O.show(rows,L.calls,eve)}
 const get=async(u,o)=>{for(let i=0;;i++)try{const r=await fetch(u,o);if(!r.ok)throw Error(r.status+' '+u);return r}catch(e){if(i>2)throw e;await new Promise(r=>setTimeout(r,3000))}};
-// Estimated pictures between real scans, half size, three to a gap. The TV plays them so the flight moves smoothly.
-const BT=require('./between.js'),BW=254,BH=278,STEPS=3;
+// Estimated pictures between real scans, under half size, two to a gap. The TV plays them so the flight moves smoothly.
+const BT=require('./between.js'),BW=228,BH=250,STEPS=2;   // kept small: all of both flights has to fit in the TV's memory, about 28 MB
 const grid=p=>{const b=fs.readFileSync(p),d=[],w=b.readUInt32BE(16),h=b.readUInt32BE(20);for(let i=8;i<b.length;){const n=b.readUInt32BE(i);if(b.toString('latin1',i+4,i+8)=='IDAT')d.push(b.subarray(i+8,i+8+n));i+=12+n}const r=zlib.inflateSync(NB.concat(d)),g=new Uint8Array(W*H);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const o=Math.floor((y+.5)*h/H)*(w*4+1)+1+Math.floor((x+.5)*w/W)*4;if(r[o+3])g[y*W+x]=COL.findIndex(c=>c[1]==r[o+1]&&c[2]==r[o+2])}return g};
 const soft=({L,C})=>{const h=NB.alloc(13);h.writeUInt32BE(BW,0);h.writeUInt32BE(BH,4);h[8]=8;h[9]=6;const r=NB.alloc((BW*4+1)*BH);
  for(let y=0;y<BH;y++)for(let x=0;x<BW;x++){const k=y*BW+x;if(!C[k])continue;const v=Math.max(1,Math.min(5,L[k])),i=Math.min(4,v|0),q=v-i,o=y*(BW*4+1)+1+x*4;for(let j=0;j<3;j++)r[o+j]=Math.round(COL[i][j]*(1-q)+COL[i+1][j]*q);r[o+3]=Math.round(255*Math.min(1,C[k]))}
  return NB.concat([NB.from([137,80,78,71,13,10,26,10]),chunk('IHDR',h),chunk('IDAT',zlib.deflateSync(r,{level:9})),chunk('IEND',NB.alloc(0))])};
 function fill(k,fr){for(let i=0;i<fr.length;i++){const a=fr[i],b=fr[i+1];if(!b||b.t-a.t>720){delete a.b;continue}
- const names=Array.from({length:STEPS},(_,n)=>`${k}${a.t}-${b.t}-${n+1}.png`);if(names.every(n=>fs.existsSync(`${OUT}/${n}`))){a.b=names;continue}
+ const names=Array.from({length:STEPS},(_,n)=>`${k}${a.t}-${b.t}-${n+1}of${STEPS}.png`);if(names.every(n=>fs.existsSync(`${OUT}/${n}`))){a.b=names;continue}
  try{const A=grid(`${OUT}/${a.f}`),B=grid(`${OUT}/${b.f}`),f=BT.flow(BT.small(A,W,H),BT.small(B,W,H),128,139,{pen:.001,win:13,reach:12});names.forEach((n,j)=>fs.writeFileSync(`${OUT}/${n}`,soft(BT.between(A,B,W,H,f,(j+1)/(STEPS+1),BW,BH))));a.b=names}catch(e){delete a.b;console.log('between',String(e))}}}
 (async()=>{fs.mkdirSync(OUT,{recursive:true});let old={};try{old=JSON.parse(fs.readFileSync(OUT+'/index.json'))}catch(e){}const idx={};
  for(const k of ['e','m']){const am=k=='m';let d=day(NOW),s=sun(d,am),a=s+SHOW[k][0]*M;if(NOW<a+8*M){d=plus(d,-1);s=sun(d,am);a=s+SHOW[k][0]*M}const b=s+SHOW[k][1]*M;
