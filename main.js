@@ -92,7 +92,10 @@ function fill(k,fr){for(let i=0;i<fr.length;i++){const a=fr[i],b=fr[i+1];if(!b||
   if(c&&!o.graded&&idx.e&&idx.e.day==o.eve&&idx.e.r?.done&&idx.e.r.ok)for(const f of idx.e.frames.slice(-2))f.a=(f.w||'no one area').replace(' Lake','')+'. Dawn: '+c.n.replace(' de Terre','')+' '+c.p+'%'}}catch(e){console.log('outlook',e.stack);if(old.o)idx.o=old.o}
  idx.t=await temps(old.t);
  fs.writeFileSync(OUT+'/index.json',JSON.stringify(idx));const keep=new Set(['index.json',...Object.values(idx).flatMap(o=>o?(o.f?[o.f]:(o.frames||[]).flatMap(f=>[f.f,...(f.b||[])])):[])]);
- for(const f of fs.readdirSync(OUT))if(/\.png$/.test(f)&&!keep.has(f))fs.unlinkSync(`${OUT}/${f}`);console.log(JSON.stringify(idx));
+ // GitHub can hand a TV the old list for some minutes after a push, and the app never asks twice for a picture. So a picture stays an hour after it leaves the list
+ let gone={};try{gone=JSON.parse(fs.readFileSync(OUT+'/gone.json'))}catch(e){}const left={};
+ for(const f of fs.readdirSync(OUT))if(/\.png$/.test(f)&&!keep.has(f)){const t=gone[f]||NOW;if(NOW-t>60*M)fs.unlinkSync(`${OUT}/${f}`);else left[f]=t}
+ fs.writeFileSync(OUT+'/gone.json',JSON.stringify(left));console.log(JSON.stringify(idx));
  // GitHub starts timed runs late or skips them, so a run that begins near a flight stays on until the flight is over.
  // Seconds until the next look go in a file; none means finished.
  let again=0;for(const am of [true,false]){const w=SHOW[am?'m':'e'],s=sun(day(NOW),am),a=s+w[0]*M,b=s+w[1]*M;if(NOW>=a&&NOW<b+16*M)again=75;else if(NOW<a&&NOW>a-100*M)again=Math.max(75,Math.min(900,Math.round((a-NOW)/1000)))}
